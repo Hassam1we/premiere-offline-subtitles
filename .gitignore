@@ -1,0 +1,25 @@
+# Generated per-machine executable paths (created by install.ps1)
+config.json
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Bundled binaries & offline model weights (too large for Git)
+bin/
+models/
+*.exe
+*.bin
+*.safetensors
+
+# Temporary packages & logs
+*.zip
+*.log
+*.tmp
+
+# OS artifacts
+.DS_Store
+Thumbs.db

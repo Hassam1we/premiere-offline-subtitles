@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline Subtitles</title>
+    <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+    <div class="app-shell">
+        <!-- ApplicationHeader -->
+        <header class="app-header">
+            <div class="brand-group">
+                <h1 class="brand-title">Caption Studio</h1>
+                <span id="gpuStatusPill" class="status-pill" title="Whisper compute backend">
+                    <span class="status-dot"></span>
+                    <span id="gpuStatusText">Checking</span>
+                </span>
+            </div>
+            <div class="header-actions">
+                <span id="headerProcessPill" class="status-pill is-accent hidden">Processing</span>
+                <button type="button" id="refreshBtn" class="icon-btn" title="Refresh sequence and model cache" aria-label="Refresh">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M13.5 8a5.5 5.5 0 1 1-1.3-3.55" />
+                        <path d="M13.5 2.5v2.75h-2.75" />
+                    </svg>
+                </button>
+                <button type="button" id="headerSettingsBtn" class="icon-btn" title="Model cache and runtime status" aria-label="Settings">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                        <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+                        <circle cx="5.5" cy="4.5" r="1.2" fill="var(--bg)" />
+                        <circle cx="10.5" cy="8" r="1.2" fill="var(--bg)" />
+                        <circle cx="6.5" cy="11.5" r="1.2" fill="var(--bg)" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Compact Settings / Cache Drawer (toggled by header gear/sliders icon) -->
+        <section id="settingsDrawer" class="settings-drawer hidden" aria-label="Runtime Settings">
+            <div class="drawer-row">
+                <span class="meta-label">Model Cache</span>
+                <div class="inline-model-cache">
+                    <span id="modelCacheBadge" class="status-pill">...</span>
+                    <button type="button" id="downloadModelBtn" class="btn btn-secondary btn-sm" title="Download selected Whisper model once for offline use">Cache Model</button>
+                </div>
+            </div>
+            <div class="drawer-row">
+                <span class="meta-label">Timeline Range</span>
+                <span id="inOutBadge" class="status-pill">No I/O</span>
+            </div>
+        </section>
+
+        <!-- MainNavigation -->
+        <nav class="main-nav" role="tablist" aria-label="Primary Workspace">
+            <button type="button" class="nav-tab is-active" data-tab="transcript" role="tab" aria-selected="true">Transcript</button>
+            <button type="button" class="nav-tab" data-tab="captions" role="tab" aria-selected="false">Captions</button>
+            <button type="button" class="nav-tab" data-tab="silences" role="tab" aria-selected="false">Dead Spaces</button>
+        </nav>
+
+        <!-- Main Workspace -->
+        <div class="workspace-scroll">
+            <!-- WORKSPACE 1: TRANSCRIPT -->
+            <main id="transcriptWorkspace" class="workspace-pane" role="tabpanel">
+                <!-- SourceSelector & TranscriptionSettings -->
+                <section class="panel-section" id="transcriptionSetupSection">
+                    <div class="section-head">
+                        <h2 class="section-title">Source</h2>
+                        <span id="selectionBadge" class="status-pill">0 selected</span>
+                    </div>
+
+                    <div class="segmented-control" role="radiogroup" aria-label="Transcription source">
+                        <button type="button" class="seg-option is-active" data-mode="sequence" title="Transcribe unmuted clips across entire sequence">Sequence</button>
+                        <button type="button" class="seg-option" data-mode="inout" title="Transcribe between sequence In (I) and Out (O) points">In / Out</button>
+                        <button type="button" class="seg-option" data-mode="selected" title="Transcribe currently selected timeline clips">Selected</button>
+                        <button type="button" class="seg-option" data-mode="file" title="Transcribe an external video or audio file">File</button>
+                    </div>
+
+                    <div id="filePickerRow" class="file-picker-row hidden">
+                        <input type="text" id="mediaFilePath" placeholder="Select video or audio file..." readonly />
+                        <button type="button" id="browseMediaBtn" class="btn btn-secondary btn-sm">Browse</button>
+                    </div>
+
+                    <div class="grid-2 mt-8">
+                        <div class="field">
+                            <label for="accentSelect">Language</label>
+                            <select id="accentSelect">
+                                <option value="uk" selected>English (UK / British)</option>
+                                <option value="us">English (US)</option>
+                                <option value="roman-ur">Urdu (Roman Urdu)</option>
+                                <option value="ur">Urdu (Script / &#x0627;&#x0631;&#x062F;&#x0648;)</option>
+                                <option value="auto">Auto-detect</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <div class="field-label-row">
+                                <label for="modelSelect">Whisper Model</label>
+                                <span id="inlineCacheDot" class="meta-label">Cached</span>
+                            </div>
+                            <select id="modelSelect">
+                                <option value="distil-medium.en">distil-medium.en (UK Fast)</option>
+                                <option value="small.en">small.en (EN Accurate)</option>
+                                <option value="medium.en">medium.en (EN High)</option>
+                                <option value="distil-large-v3.5">distil-large-v3.5 (Pro EN)</option>
+                                <option value="large-v3-turbo">large-v3-turbo (EN + Urdu)</option>
+                                <option value="large-v3">large-v3 (Multilingual Max)</option>
+                                <option value="medium">medium (Multilingual)</option>
+                                <option value="small" selected>small (Multilingual)</option>
+                                <option value="tiny">tiny (Fast)</option>
+                                <option value="base.en">base.en</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible AdvancedSettings -->
+                    <button type="button" id="toggleAdvancedBtn" class="disclosure-btn" aria-expanded="false">
+                        <span>Advanced options</span>
+                        <svg class="chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                            <path d="M4 6l4 4 4-4" />
+                        </svg>
+                    </button>
+
+                    <div id="advancedSettingsPanel" class="advanced-panel hidden">
+                        <div class="field">
+                            <label for="vocabInput">Custom Names / British Terms</label>
+                            <input type="text" id="vocabInput" placeholder="e.g. Slough, Barclays, lorry, NHS, speaker names..." />
+                        </div>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="britishSpellingCheckbox" checked />
+                            <span>British UK spelling polish (colour, realise, centre)</span>
+                        </label>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="cleanAudioCheckbox" checked />
+                            <span>Speech clarity filter (high-pass + loudness balance)</span>
+                        </label>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="vadCheckbox" checked />
+                            <span>Skip silence (VAD filter)</span>
+                        </label>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="offlineOnlyCheckbox" checked />
+                            <span>Strict offline mode (never use internet)</span>
+                        </label>
+                    </div>
+
+                    <div class="mt-8">
+                        <button type="button" id="transcribeBtn" class="btn btn-primary full-width">Transcribe Sequence</button>
+                    </div>
+                </section>
+
+                <!-- ProcessingIndicator (State 2) -->
+                <section id="processingIndicator" class="processing-bar hidden" aria-live="polite">
+                    <div class="processing-top">
+                        <span id="processingMsg" class="processing-msg">Preparing audio...</span>
+                        <div class="processing-right">
+                            <span id="processingPct" class="processing-pct">0%</span>
+                            <button type="button" id="cancelTranscribeBtn" class="btn btn-danger-ghost btn-sm">Cancel</button>
+                        </div>
+                    </div>
+                    <div class="progress-track">
+                        <div id="processingBarFill" class="progress-fill"></div>
+                    </div>
+                </section>
+
+                <!-- StatusIndicator (Transcript ready / error) -->
+                <div id="transcriptStatusBanner" class="status-banner hidden"></div>
+
+                <!-- TranscriptEditor (State 3) -->
+                <section id="transcriptEditorSection" class="editor-section hidden">
+                    <div class="editor-header">
+                        <h2 class="section-title">Transcript editor</h2>
+                        <div class="editor-controls">
+                            <span id="transcriptCountLabel" class="status-count">0 segments</span>
+                            <button type="button" id="toggleSearchBtn" class="icon-btn" title="Search and replace transcript" aria-label="Search transcript">
+                                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                                    <circle cx="7" cy="7" r="4.5" />
+                                    <path d="M10.5 10.5L13.5 13.5" />
+                                </svg>
+                            </button>
+                            <button type="button" id="askClearTranscriptBtn" class="btn btn-ghost btn-sm" title="Clear transcript">Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="sub-bar">
+                        <label class="checkbox-row" title="Highlight active word as Premiere Pro plays">
+                            <input type="checkbox" id="followPlayheadCheckbox" checked />
+                            <span>Follow playhead</span>
+                        </label>
+                        <span class="meta-label">Click word: jump &bull; 2x: edit</span>
+                    </div>
+
+                    <div id="transcriptSearchBar" class="search-bar hidden">
+                        <input type="text" id="tFindInput" placeholder="Find word..." />
+                        <input type="text" id="tReplaceInput" placeholder="Replace..." />
+                        <button type="button" id="tReplaceAllBtn" class="btn btn-secondary btn-sm">Replace</button>
+                    </div>
+
+                    <div id="clearConfirmBar" class="confirm-bar hidden">
+                        <span>Clear all transcript segments?</span>
+                        <div class="confirm-actions">
+                            <button type="button" id="cancelClearBtn" class="btn btn-ghost btn-sm">Cancel</button>
+                            <button type="button" id="confirmClearBtn" class="btn btn-danger-ghost btn-sm">Clear All</button>
+                        </div>
+                    </div>
+
+                    <div id="transcriptList" class="segment-list" role="list"></div>
+
+                    <div class="editor-bottom-bar">
+                        <button type="button" id="openCreateCaptionsBtn" class="btn btn-primary full-width">Create Captions &rarr;</button>
+                    </div>
+                </section>
+            </main>
+
+            <!-- WORKSPACE 2: CAPTIONS (Configuration + Generated Captions View) -->
+            <main id="captionsWorkspace" class="workspace-pane hidden" role="tabpanel">
+                <!-- STATE 4: Dynamic Create Captions Configuration Workspace -->
+                <section id="captionConfigView" class="workspace-pane hidden">
+                    <div class="caption-studio-head">
+                        <div>
+                            <h2 class="studio-title">Create Captions</h2>
+                            <p class="studio-subtitle">Customize your caption generation</p>
+                        </div>
+                        <span id="studioStatePill" class="status-pill is-success">Ready</span>
+                    </div>
+
+                    <!-- A. CaptionPresetSelector -->
+                    <div class="field">
+                        <div class="field-label-row">
+                            <label for="presetSelect">Caption preset</label>
+                            <span class="meta-label">Style</span>
+                        </div>
+                        <select id="presetSelect">
+                            <option value="subtitle_default" selected>Subtitle default (42 chars)</option>
+                            <option value="reels_short">Short / Reels (20 chars)</option>
+                            <option value="bbc_broadcast">UK Broadcast (37 chars)</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+
+                    <!-- B. CaptionControls & CaptionSliders -->
+                    <div class="slider-group">
+                        <div class="section-head" style="margin-bottom: 0;">
+                            <span class="section-title">Caption preferences</span>
+                            <span class="meta-label">Live split</span>
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="maxCharsRange">Maximum characters</label>
+                                <span id="maxCharsVal" class="value-pill">42</span>
+                            </div>
+                            <input type="range" id="maxCharsRange" class="studio-range" min="12" max="80" step="1" value="42" />
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="minDurRange">Minimum duration</label>
+                                <span id="minDurVal" class="value-pill">3s</span>
+                            </div>
+                            <input type="range" id="minDurRange" class="studio-range" min="0.5" max="10" step="0.5" value="3" />
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="gapFramesRange">Gap between captions</label>
+                                <span id="gapFramesVal" class="value-pill">0 frames</span>
+                            </div>
+                            <input type="range" id="gapFramesRange" class="studio-range" min="0" max="30" step="1" value="0" />
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="syncOffsetRange">Timing sync offset</label>
+                                <span id="syncOffsetVal" class="value-pill">-120 ms</span>
+                            </div>
+                            <input type="range" id="syncOffsetRange" class="studio-range" min="-500" max="500" step="20" value="-120" />
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>Caption layout</label>
+                        <div class="layout-segmented" role="radiogroup" aria-label="Caption lines">
+                            <button type="button" class="seg-option" data-lines="1">Single line</button>
+                            <button type="button" class="seg-option is-active" data-lines="2">Double line</button>
+                        </div>
+                    </div>
+
+                    <!-- C. CaptionPreview -->
+                    <div class="preview-box">
+                        <div class="preview-head">
+                            <span class="meta-label">Live Preview</span>
+                            <span id="previewLayoutBadge" class="status-pill">Double</span>
+                        </div>
+                        <div class="preview-stage">
+                            <div id="previewCaptionText" class="preview-caption-text">PREVIEW CAPTION</div>
+                        </div>
+                        <div class="preview-footnote">Illustrative preview &bull; Actual caption styling comes from Premiere</div>
+                    </div>
+
+                    <!-- D. ActionBar -->
+                    <div class="studio-actions">
+                        <button type="button" id="resetCaptionPresetBtn" class="btn btn-ghost btn-sm">Reset</button>
+                        <div class="studio-actions-right">
+                            <button type="button" id="cancelCaptionConfigBtn" class="btn btn-ghost btn-sm">Cancel</button>
+                            <button type="button" id="confirmCreateCaptionsBtn" class="btn btn-primary btn-sm">Create Captions &rarr;</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- STATE 6: Generated Captions List View -->
+                <section id="captionsListView" class="workspace-pane">
+                    <div class="section-head">
+                        <div class="brand-group">
+                            <h2 class="section-title">Captions</h2>
+                            <span id="captionCountBadge" class="status-pill">0</span>
+                        </div>
+                        <div class="editor-controls">
+                            <button type="button" id="reconfigureCaptionsBtn" class="btn btn-secondary btn-sm" title="Adjust character limits and re-split from transcript">Configure</button>
+                            <button type="button" id="importSrtBtn" class="btn btn-secondary btn-sm" title="Import an existing .srt file onto the timeline">Import .SRT</button>
+                        </div>
+                    </div>
+
+                    <div id="captionsStatusBanner" class="status-banner hidden"></div>
+
+                    <div id="captionsEmptyState" class="empty-state">
+                        No captions generated yet. Transcribe audio in the <strong>Transcript</strong> tab and click <strong>Create Captions</strong>, or click <strong>Import .SRT</strong>.
+                    </div>
+
+                    <div id="captionList" class="segment-list hidden" role="list"></div>
+
+                    <div id="captionFooterActions" class="hidden">
+                        <button type="button" id="applyCaptionsBtn" class="btn btn-primary full-width">Apply Edits to Timeline</button>
+                        <div class="grid-2 mt-8">
+                            <button type="button" id="saveSrtOnlyBtn" class="btn btn-secondary btn-sm">Save .SRT</button>
+                            <button type="button" id="openFolderBtn" class="btn btn-secondary btn-sm">Show in Explorer</button>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <!-- WORKSPACE 3: DEAD SPACES (Auto-Cut Silences) -->
+            <main id="silencesWorkspace" class="workspace-pane hidden" role="tabpanel">
+                <section class="panel-section">
+                    <div class="section-head">
+                        <h2 class="section-title">Silence Detection</h2>
+                        <span id="silenceIoPill" class="status-pill">No I/O</span>
+                    </div>
+
+                    <div class="segmented-2" id="silenceScopeGroup" role="radiogroup" aria-label="Silence scan scope">
+                        <button type="button" class="seg-option is-active" data-silence-mode="sequence">Sequence</button>
+                        <button type="button" class="seg-option" data-silence-mode="inout">In / Out</button>
+                    </div>
+
+                    <div class="slider-group mt-8">
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="silenceDbRange">Silence threshold</label>
+                                <span id="silenceDbVal" class="value-pill">-35 dB</span>
+                            </div>
+                            <input type="range" id="silenceDbRange" class="studio-range" min="-55" max="-18" step="1" value="-35" />
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="minSilenceRange">Minimum pause length</label>
+                                <span id="minSilenceVal" class="value-pill">0.45s</span>
+                            </div>
+                            <input type="range" id="minSilenceRange" class="studio-range" min="0.2" max="2.0" step="0.05" value="0.45" />
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label class="slider-label" for="padMsRange">Speech padding</label>
+                                <span id="padMsVal" class="value-pill">100 ms</span>
+                            </div>
+                            <input type="range" id="padMsRange" class="studio-range" min="0" max="300" step="10" value="100" />
+                        </div>
+                    </div>
+
+                    <label class="checkbox-row mt-8">
+                        <input type="checkbox" id="duplicateSeqCheckbox" checked />
+                        <span>Duplicate sequence before cutting (recommended)</span>
+                    </label>
+
+                    <div class="mt-8">
+                        <button type="button" id="detectSilencesBtn" class="btn btn-primary full-width">Detect Dead Spaces</button>
+                    </div>
+                </section>
+
+                <div id="silenceStatusBanner" class="status-banner hidden"></div>
+
+                <section id="silenceResultsSection" class="editor-section hidden">
+                    <div class="editor-header">
+                        <h2 class="section-title">Detected pauses</h2>
+                        <div class="editor-controls">
+                            <span id="silenceSummaryLabel" class="status-count">0 pauses</span>
+                            <button type="button" id="selectAllSilencesBtn" class="row-btn">All</button>
+                            <button type="button" id="selectNoSilencesBtn" class="row-btn">None</button>
+                        </div>
+                    </div>
+
+                    <div id="silenceConfirmBar" class="confirm-bar hidden">
+                        <span id="silenceConfirmText">Cut selected pauses from timeline?</span>
+                        <div class="confirm-actions">
+                            <button type="button" id="cancelDeleteSilencesBtn" class="btn btn-ghost btn-sm">Cancel</button>
+                            <button type="button" id="confirmDeleteSilencesBtn" class="btn btn-danger btn-sm">Delete Cuts</button>
+                        </div>
+                    </div>
+
+                    <div id="silenceList" class="segment-list" role="list"></div>
+
+                    <div class="editor-bottom-bar">
+                        <button type="button" id="askDeleteSilencesBtn" class="btn btn-danger full-width">Delete Dead Spaces</button>
+                    </div>
+                </section>
+            </main>
+        </div>
+
+        <!-- Compact Footer Strip -->
+        <footer class="app-footer">
+            <span id="footerSeqName" class="footer-seq">Detecting sequence...</span>
+            <span>Premiere Pro Extension</span>
+        </footer>
+    </div>
+
+    <script src="js/caption-engine.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
